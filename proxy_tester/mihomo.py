@@ -1,4 +1,6 @@
+import base64
 import json
+from urllib.parse import unquote, urlsplit
 import os
 import subprocess
 import tempfile
@@ -40,12 +42,40 @@ def save_preferences(path, data):
             staging.unlink(missing_ok=True)
 
 
+def shadowsocks_nodes(lines):
+    nodes = {}
+    for line in lines:
+        endpoint = urlsplit(line)
+        if endpoint.scheme != "ss" or not endpoint.username or not endpoint.hostname or not endpoint.port or endpoint.query:
+            raise ValueError("Expected a plain Shadowsocks SIP002 link.")
+        encoded = unquote(endpoint.username)
+        credentials = base64.urlsafe_b64decode(encoded + "===").decode("utf8")
+        cipher, _, password = credentials.partition(":")
+        if not cipher or not password:
+            raise ValueError("Missing Shadowsocks credentials.")
+        label = unquote(endpoint.fragment).strip() or f"{endpoint.hostname}:{endpoint.port}"
+        name = label
+        index = 1
+        while name in nodes:
+            index += 1
+            name = f"{label} ({index})"
+        nodes[name] = dict(name=name, type="ss", server=endpoint.hostname,
+                           port=endpoint.port, cipher=cipher, password=password)
+    return nodes
+
+
 def subscription(url):
     if not url.startswith(("https://", "http://")):
         raise ValueError("Enter an HTTP or HTTPS subscription URL.")
     request = urllib.request.Request(url, headers={"User-Agent": "mihomo"})
     with urllib.request.urlopen(request, timeout=25) as response:
-        data = yaml.safe_load(response.read(8_000_000))
+        body = response.read(8_000_001)
+    if len(body) > 8_000_000:
+        raise ValueError("Subscription too large.")
+    content = body.decode("utf-8-sig").strip()
+    if content.startswith("ss://"):
+        return shadowsocks_nodes(line.strip() for line in content.splitlines() if line.strip())
+    data = yaml.safe_load(content)
     nodes = {}
     for node in data.get("proxies", []) if isinstance(data, dict) else []:
         name = node["name"]
@@ -53,7 +83,7 @@ def subscription(url):
             raise ValueError("Expected unique named proxy servers.")
         nodes[name] = node
     if not nodes:
-        raise ValueError("Use a Clash YAML subscription containing proxies.")
+        raise ValueError("Expected Clash YAML or Shadowsocks links.")
     return nodes
 
 
@@ -164,7 +194,7 @@ class Mihomo:
     def loaded(self, result, url):
         self.fetch.configure(state="normal")
         if url != self.url.get().strip() or isinstance(result, str):
-            self.status.set(f"Update failed ({result if isinstance(result, str) else 'URL changed'}). Check the Clash YAML link.")
+            self.status.set(f"Update failed ({result if isinstance(result, str) else 'URL changed'}). Check the subscription link.")
             return
         self.nodes = result
         self.choice.configure(values=list(result))

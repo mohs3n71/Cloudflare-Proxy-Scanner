@@ -58,3 +58,13 @@ class MihomoTests(unittest.TestCase):
                 runner.auto.set.assert_called_once_with(True)
                 runner.exit.set.assert_called_once_with("Lowest ping")
                 runner.update.assert_called_once()
+
+    def test_shadowsocks_list_preserves_duplicate_labels(self):
+        import base64
+        token = base64.urlsafe_b64encode(b"aes-128-gcm:test:pass").decode().rstrip("=")
+        body = "".join(f"ss://{token}@example.org:{port}#New%20York\n" for port in (443, 8443))
+        with patch("urllib.request.urlopen", return_value=BytesIO(body.encode())):
+            nodes = subscription("https://example.org/list")
+        self.assertEqual(list(nodes), ["New York", "New York (2)"])
+        self.assertEqual(nodes["New York (2)"]["port"], 8443)
+        self.assertEqual(nodes["New York"]["password"], "test:pass")

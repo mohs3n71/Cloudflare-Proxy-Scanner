@@ -1066,7 +1066,8 @@ Release builds download both cores automatically. Mihomo comes from
 [MetaCubeX/mihomo](https://github.com/MetaCubeX/mihomo) under GPL-3.0.
 
 In **Mihomo**, paste a trusted Clash YAML subscription with a top-level
-`proxies` list and click **Update now**. Choose a server or enable **Lowest ping**
+`proxies` list or a plain-text list of Shadowsocks `ss://` links (one per line,
+Base64 credentials, no plugins) and click **Update now**. Choose a server or enable **Lowest ping**
 for a URL latency test every five minutes. Set refresh to Off or 1, 3, 6, 12,
 or 23 hours. Refresh restarts affected listeners and can interrupt sessions.
 Closing the app saves the subscription URL in plain text along with the refresh
