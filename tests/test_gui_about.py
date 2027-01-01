@@ -170,6 +170,13 @@ class AboutTests(unittest.TestCase):
 
         self.assertEqual(app.events.get_nowait(), ("update_check_error", "offline"))
 
+    def test_mihomo_core_version(self):
+        with patch.object(gui_about.subprocess, "run") as run:
+            run.return_value.stdout = "Mihomo Meta v1.19.36 windows amd64"
+            self.assertEqual(gui_about.get_mihomo_version(), "v1.19.36")
+            run.side_effect = OSError("missing")
+            self.assertEqual(gui_about.get_mihomo_version(), "Unavailable")
+
 
 if __name__ == "__main__":
     unittest.main()

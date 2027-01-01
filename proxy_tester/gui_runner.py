@@ -1313,6 +1313,7 @@ class RunnerMixin:
             self.mihomo.save()
         except OSError as exc:
             messagebox.showerror("Could not save Mihomo settings", str(exc))
+        self.mihomo.cancel.set()
         self.mihomo.stop('Standalone')
         self.destroy()
 

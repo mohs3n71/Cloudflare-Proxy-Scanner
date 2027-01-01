@@ -1,8 +1,7 @@
 import base64
 import json
 from urllib.parse import unquote, urlsplit
-import os
-import subprocess
+import queue
 import tempfile
 import threading
 import tkinter as tk
@@ -12,7 +11,7 @@ from tkinter import ttk, messagebox
 
 import yaml
 
-from .paths import BIN_DIR
+from .mihomo_ping import TEST_URL, launch, measure
 from .xray import free_port
 
 
@@ -141,8 +140,151 @@ class Mihomo:
         ttk.Button(tab, text="Stop standalone", command=lambda: self.stop("Standalone")).grid(row=4,column=2)
         ttk.Label(tab, textvariable=self.status).grid(row=5,columnspan=3,pady=15)
         ttk.Label(tab, textvariable=self.active).grid(row=6,columnspan=3)
+        self.build_results(tab)
+        self.drain()
         self.watch()
         self.app.after_idle(self.restore)
+
+    def build_results(self, tab):
+        self.events = queue.SimpleQueue()
+        self.cancel = threading.Event()
+        self.testing = False
+        self.delays = {}
+        self.rows = {}
+        self.sort_key = None
+        self.reverse = False
+        self.progress = tk.StringVar()
+        bar = ttk.Frame(tab)
+        bar.grid(row=7, columnspan=3, sticky="ew", pady=6)
+        self.test_button = ttk.Button(bar, text="Ping all", command=self.ping_all, state="disabled")
+        self.test_button.pack(side="left")
+        ttk.Button(bar, text="Use standalone", command=self.pick).pack(side="left", padx=(8, 0))
+        self.use_exit = ttk.Button(bar, text="Use as Xray exit", command=self.select_exit)
+        self.use_exit.pack(side="left", padx=8)
+        ttk.Label(bar, textvariable=self.progress).pack(side="left")
+        ttk.Button(bar, text="Clear log", command=self.clear_log).pack(side="right")
+        tab.rowconfigure(8, weight=3)
+        tab.rowconfigure(9, weight=2)
+        frame = ttk.Frame(tab)
+        frame.grid(row=8, columnspan=3, sticky="nsew")
+        self.table = ttk.Treeview(frame, columns=("name", "ping"), show="headings", selectmode="browse", height=6)
+        self.table.column("name", width=220)
+        self.table.column("ping", width=145, stretch=False, anchor="center")
+        self.table.heading("name", text="Connection", command=lambda: self.sort_by("name"))
+        self.table.heading("ping", text="Ping (ms)", command=lambda: self.sort_by("ping"))
+        scroll = ttk.Scrollbar(frame, command=self.table.yview)
+        self.table.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right", fill="y")
+        self.table.pack(fill="both", expand=True)
+        self.table.bind("<Double-1>", self.pick)
+        console = ttk.LabelFrame(tab, text="Mihomo log")
+        console.grid(row=9, columnspan=3, sticky="nsew", pady=(8, 0))
+        self.console = tk.Text(console, height=5, state="disabled", wrap="word")
+        scroll = ttk.Scrollbar(console, command=self.console.yview)
+        self.console.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right", fill="y")
+        self.console.pack(fill="both", expand=True)
+        self.status.trace_add("write", lambda *_: self.log(self.status.get()))
+
+    def clear_log(self):
+        self.console.configure(state="normal")
+        self.console.delete("1.0", "end")
+        self.console.configure(state="disabled")
+
+    def log(self, message):
+        self.console.configure(state="normal")
+        self.console.insert("end", message + "\n")
+        self.console.delete("1.0", "end-1002lines")
+        self.console.see("end")
+        self.console.configure(state="disabled")
+
+    def pick(self, event=None):
+        selected = self.table.selection()
+        if selected:
+            self.choice.set(self.table.item(selected[0], "values")[0])
+            self.auto.set(False)
+            self.toggle()
+
+    def select_exit(self):
+        if not self.table.selection():
+            self.status.set("Select a connection in the table first.")
+            return
+        name = self.table.item(self.table.selection()[0], "values")[0]
+        self.exit.set("Exit · " + name)
+        self.chain_enabled.set(True)
+        self.app.notebook.select(self.app.runner_tab)
+
+    def sort_by(self, key):
+        self.reverse = not self.reverse if self.sort_key == key else False
+        self.sort_key = key
+        self.order()
+
+    def order(self):
+        names = list(self.nodes)
+        if self.sort_key in (None, "ping"):
+            good = [name for name in names if self.delays.get(name) is not None]
+            names = sorted(good, key=self.delays.get, reverse=self.reverse) + [
+                name for name in names if self.delays.get(name) is None]
+        else:
+            names.sort(key=str.casefold, reverse=self.reverse)
+        for i, name in enumerate(names):
+            self.table.move(self.rows[name], "", i)
+        for key, label in (("name", "Connection"), ("ping", "Ping (ms)")):
+            arrow = (" ▼" if self.reverse else " ▲") if key == self.sort_key else ""
+            self.table.heading(key, text=label + arrow)
+        self.combo.configure(values=["Lowest ping"] + ["Exit · " + name for name in names])
+        self.choice.configure(values=names)
+
+    def ping_all(self):
+        if self.testing:
+            self.cancel.set()
+            self.test_button.configure(state="disabled")
+            return
+        upstream = self.running["Chain"][4] if "Chain" in self.running else None
+        config = configuration(self.nodes, None, 0, upstream)
+        del config["proxy-groups"]
+        config["rules"] = ["MATCH,REJECT"]
+        self.testing = True
+        self.cancel.clear()
+        self.delays.clear()
+        self.test_button.configure(text="Cancel")
+        self.fetch.configure(state="disabled")
+        self.route = "Via Xray" if upstream else "Direct"
+        self.progress.set(f"{self.route} · 0/{len(self.nodes)}")
+        self.log(f"{self.route} · Testing {len(self.nodes)} connections against {TEST_URL}")
+        self.sort_key = "ping"
+        self.reverse = False
+        for row in self.rows.values():
+            self.table.set(row, "ping", "…")
+        threading.Thread(target=measure, args=(config, list(self.nodes), self.events, self.cancel), daemon=True).start()
+
+    def drain(self):
+        for _ in range(200):
+            if self.events.empty():
+                break
+            kind, *values = self.events.get()
+            if kind == "log":
+                self.log(values[0])
+            elif kind == "result":
+                name, delay = values
+                self.delays[name] = delay
+                self.table.set(self.rows[name], "ping", delay if delay is not None else "Failed")
+                self.progress.set(f"{self.route} · {len(self.delays)}/{len(self.nodes)}")
+            elif kind == "done":
+                self.testing = False
+                self.fetch.configure(state="normal")
+                self.test_button.configure(text="Ping all", state="normal")
+                for name in self.nodes.keys() - self.delays.keys():
+                    self.table.set(self.rows[name], "ping", "—")
+                self.order()
+                count = sum(value is not None for value in self.delays.values())
+                summary = f"{self.route} · {count} of {len(self.nodes)} connections responded."
+                if self.cancel.is_set():
+                    summary = "Cancelled · " + summary
+                self.progress.set(summary)
+                self.log(summary)
+        self.app.after(100, self.drain)
+
 
     def restore(self):
         saved = load_preferences(PREFERENCES)
@@ -180,8 +322,12 @@ class Mihomo:
 
     def update(self):
         self.schedule()
+        if self.testing:
+            self.app.after(1000, self.update)
+            return
         if self.fetch.instate(["disabled"]):
             return
+        self.test_button.configure(state="disabled")
         self.fetch.configure(state="disabled")
         self.status.set("Loading…")
         url = self.url.get().strip()
@@ -197,10 +343,17 @@ class Mihomo:
 
     def loaded(self, result, url):
         self.fetch.configure(state="normal")
+        if self.nodes:
+            self.test_button.configure(state="normal")
         if url != self.url.get().strip() or isinstance(result, str):
             self.status.set(f"Update failed ({result if isinstance(result, str) else 'URL changed'}). Check the subscription link.")
             return
         self.nodes = result
+        self.delays.clear()
+        self.progress.set("")
+        self.table.delete(*self.table.get_children())
+        self.rows = {name: self.table.insert("", "end", values=(name, "—")) for name in result}
+        self.test_button.configure(state="normal")
         self.choice.configure(values=list(result))
         if self.choice.get() not in result:
             self.choice.current(0)
@@ -246,26 +399,25 @@ class Mihomo:
             config["allow-lan"] = True
         directory = tempfile.TemporaryDirectory()
         try:
-            Path(directory.name, "config.yaml").write_text(yaml.safe_dump(config), encoding="utf8")
-            command = [os.path.join(BIN_DIR, "mihomo", "mihomo.exe" if os.name == "nt" else "mihomo"), "-d", directory.name]
-            options = dict(stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-            subprocess.run(command + ["-t"], check=True, timeout=10, **options)
-            self.stop(role)
-            proc = subprocess.Popen(command, **options)
+            proc = launch(directory.name, config, role, self.events, before_start=lambda: self.stop(role))
+            self.log(f"{role} started on port {port} · {selection or 'Lowest ping'}")
             self.running[role] = proc, directory, selection, port, upstream, listen
         except Exception:
             directory.cleanup()
             raise
 
     def stop(self, role):
+        if role == "Chain" and self.testing and role in self.running:
+            self.cancel.set()
         if role in self.running:
             proc, directory, *_ = self.running.pop(role)
+            self.log(f"{role} stopped")
             proc.kill()
             proc.wait()
             directory.cleanup()
 
     def watch(self):
+        self.use_exit.configure(state="disabled" if self.app.runner_process is not None else "normal")
         for role, item in list(self.running.items()):
             if item[0].poll() is not None:
                 self.stop(role)
