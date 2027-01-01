@@ -291,7 +291,7 @@ class RunnerMixin:
         buttons.columnconfigure(0, weight=1)
         buttons.columnconfigure(1, weight=1)
         buttons.columnconfigure(2, weight=1)
-        self.runner_start_button = ttk.Button(buttons, text="Start Xray", command=self.start_xray_runner)
+        self.runner_start_button = ttk.Button(buttons, style="Accent.TButton", text="Start Xray", command=self.start_xray_runner)
         self.runner_start_button.grid(row=0, column=0, sticky="ew", padx=(0, 6))
         self.runner_stop_button = ttk.Button(
             buttons,
@@ -437,7 +437,7 @@ class RunnerMixin:
         log_frame.grid(row=2, column=0, sticky="nsew", padx=12, pady=(0, 12))
         log_frame.columnconfigure(0, weight=1)
         log_frame.rowconfigure(0, weight=1)
-        self.runner_log = tk.Text(log_frame, height=18, wrap="word")
+        self.runner_log = tk.Text(log_frame, height=7, wrap="word")
         self.runner_log.grid(row=0, column=0, sticky="nsew")
         runner_log_scroll = ttk.Scrollbar(log_frame, orient="vertical", command=self.runner_log.yview)
         self.runner_log.configure(yscrollcommand=runner_log_scroll.set)

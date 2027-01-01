@@ -85,7 +85,7 @@ class ProxyLibraryMixin:
         self.proxy_library_clear_results_button.pack(side="left", padx=(8, 0))
         self.proxy_library_run_button = ttk.Button(
             import_actions,
-            text="Run Selected with Xray",
+            style="Accent.TButton", text="Run Selected with Xray",
             command=self.run_library_config_with_xray,
         )
         self.proxy_library_run_button.pack(side="right")

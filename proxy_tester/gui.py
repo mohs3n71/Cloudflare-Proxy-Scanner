@@ -5,6 +5,7 @@ from tkinter import ttk
 
 from . import cloudflare
 from .gui_about import AboutMixin
+from .version import APP_VERSION
 from .gui_config import ConfigMixin
 from .gui_library import ProxyLibraryMixin
 from .gui_ranges import CustomRangeMixin
@@ -34,7 +35,7 @@ from .version import APP_TITLE
 
 
 WINDOW_WIDTH = 1220
-WINDOW_HEIGHT = 1020
+WINDOW_HEIGHT = 990
 LEFT_PANEL_WIDTH = 460
 LEFT_PANEL_MIN_WIDTH = 450
 LEFT_PANEL_MIN_HEIGHT = 990
@@ -54,8 +55,10 @@ class ProxyTesterGui(
         super().__init__()
         ensure_project_dirs()
         self.title(APP_TITLE)
-        self.geometry(f"{WINDOW_WIDTH}x{WINDOW_HEIGHT}")
-        self.resizable(False, False)
+        width = min(WINDOW_WIDTH, self.winfo_screenwidth() - 32)
+        height = min(WINDOW_HEIGHT, self.winfo_screenheight() - 90)
+        self.geometry(f"{width}x{height}")
+        self.minsize(min(width, 980), min(height, 600))
 
         self.settings = AppSettings()
         self.runner_settings = load_runner_settings()
@@ -99,14 +102,53 @@ class ProxyTesterGui(
         self.protocol("WM_DELETE_WINDOW", self.on_close)
         self.after(100, self._drain_events)
 
+    def _scroll_panel(self, page, width=None):
+        canvas = tk.Canvas(page, width=width or 1, height=1, highlightthickness=0, yscrollincrement=25)
+        scroll = ttk.Scrollbar(page, command=canvas.yview)
+        scroll.pack(side="right", fill="y")
+        canvas.pack(fill="both", expand=True)
+        canvas.configure(yscrollcommand=scroll.set)
+        content = ttk.Frame(canvas, padding=10 if width else 0)
+        content.columnconfigure(0, weight=1)
+        window = canvas.create_window(0, 0, window=content, anchor="nw")
+
+        def resize(event):
+            canvas.itemconfigure(window, width=event.width, height=max(event.height, content.winfo_reqheight()))
+            canvas.configure(scrollregion=canvas.bbox("all"))
+
+        canvas.bind("<Configure>", resize)
+        content.bind("<Configure>", lambda event: canvas.configure(scrollregion=canvas.bbox("all")))
+
+        def wheel(event):
+            if isinstance(event.widget, (ttk.Treeview, tk.Text)):
+                return
+            if event.widget == canvas or str(event.widget).startswith(str(canvas) + "."):
+                if content.winfo_height() > canvas.winfo_height():
+                    up = event.delta > 0 or event.num == 4
+                    canvas.yview_scroll(-2 if up else 2, "units")
+
+        for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+            self.bind(sequence, wheel, add="+")
+        return content
+
     def _build_ui(self):
         self.columnconfigure(0, weight=1)
-        self.rowconfigure(0, weight=1)
-
+        self.rowconfigure(1, weight=1)
+        header = ttk.Frame(self, style="Header.TFrame", padding=(20, 12))
+        header.grid(row=0, column=0, sticky="ew")
+        mark = tk.Canvas(header, width=34, height=34, bg="#101d36", highlightthickness=0)
+        mark.pack(side="left", padx=(0, 10))
+        mark.create_line(6, 23, 16, 9, 28, 20, width=3, fill="#62d8ff")
+        for x, y in ((6, 23), (16, 9), (28, 20)):
+            mark.create_oval(x-4, y-4, x+4, y+4, fill="#101d36", outline="#62d8ff", width=2)
+        ttk.Label(header, text=APP_TITLE, style="Title.TLabel").pack(side="left")
+        ttk.Label(header, text=f"v{APP_VERSION}", style="Version.TLabel").pack(side="left", padx=12)
+        ttk.Checkbutton(header, text="Dark mode", style="Header.TCheckbutton",
+                        variable=self.appearance_var, command=self._set_appearance_from_control).pack(side="right")
         self.notebook = ttk.Notebook(self)
-        self.notebook.grid(row=0, column=0, sticky="nsew")
+        self.notebook.grid(row=1, column=0, sticky="nsew", padx=14, pady=(10, 14))
 
-        scanner_tab = ttk.Frame(self.notebook)
+        scanner_tab = ttk.Frame(self.notebook, style="Workspace.TFrame")
         self.proxy_library_tab = ttk.Frame(self.notebook)
         self.runner_tab = ttk.Frame(self.notebook)
         self.about_tab = ttk.Frame(self.notebook)
@@ -119,11 +161,19 @@ class ProxyTesterGui(
         scanner_tab.columnconfigure(1, weight=1)
         scanner_tab.rowconfigure(0, weight=1)
 
-        left = ttk.Frame(scanner_tab, padding=12, width=LEFT_PANEL_WIDTH)
-        left.grid(row=0, column=0, sticky="ns")
-        left.grid_propagate(False)
+        tools = ttk.Notebook(scanner_tab)
+        tools.grid(row=0, column=0, sticky="ns", padx=(0, 12))
+        setup = ttk.Frame(tools)
+        results = ttk.Frame(tools)
+        tools.add(setup, text="Scan setup")
+        tools.add(results, text="Results & speed test")
+        actions = ttk.Frame(setup, padding=(12, 8))
+        actions.pack(side="bottom", fill="x")
+        actions.columnconfigure(0, weight=1)
+        left = self._scroll_panel(setup, LEFT_PANEL_WIDTH)
+        saved = self._scroll_panel(results, LEFT_PANEL_WIDTH)
 
-        right = ttk.Frame(scanner_tab, padding=(0, 12, 12, 12))
+        right = ttk.Frame(scanner_tab, padding=16)
         right.grid(row=0, column=1, sticky="nsew")
         right.columnconfigure(0, weight=1)
         right.rowconfigure(1, weight=1)
@@ -262,14 +312,14 @@ class ProxyTesterGui(
             variable=self.scanner_restricted_network_mode_var,
             command=self._sync_speed_fragment_state,
         )
-        self.scanner_restricted_network_mode_check.grid(row=0, column=1, sticky="e", padx=(8, 0))
-        self.start_button = ttk.Button(scan_box, text="Start Scan", command=self.start_scan)
-        self.start_button.grid(row=11, column=0, sticky="ew")
-        self.stop_scan_button = ttk.Button(scan_box, text="Stop Scan", command=self.stop_current, state="disabled")
-        self.stop_scan_button.grid(row=12, column=0, sticky="ew", pady=(6, 0))
+        self.scanner_restricted_network_mode_check.grid(row=1, column=0, sticky="w", pady=(3, 0))
+        self.start_button = ttk.Button(actions, style="Accent.TButton", text="Start Scan", command=self.start_scan)
+        self.start_button.grid(row=0, column=0, sticky="ew")
+        self.stop_scan_button = ttk.Button(actions, text="Stop Scan", command=self.stop_current, state="disabled")
+        self.stop_scan_button.grid(row=0, column=1, sticky="ew", padx=(8, 0))
 
-        output_box = ttk.LabelFrame(left, text="Saved Results and Speed Test", padding=10)
-        output_box.grid(row=2, column=0, sticky="ew")
+        output_box = ttk.LabelFrame(saved, text="Saved Results and Speed Test", padding=10)
+        output_box.grid(row=0, column=0, sticky="ew")
         output_box.columnconfigure(0, weight=1)
         ttk.Label(output_box, text="Results file").grid(row=0, column=0, sticky="w")
         self.output_var = tk.StringVar()
@@ -367,15 +417,16 @@ class ProxyTesterGui(
         top.grid(row=0, column=0, sticky="ew")
         top.columnconfigure(0, weight=1)
         self.status_var = tk.StringVar(value="Ready")
-        ttk.Label(top, textvariable=self.status_var).grid(row=0, column=0, sticky="w")
+        ttk.Label(top, text="Scan results", style="Section.TLabel").grid(row=0, column=0, sticky="w")
+        ttk.Label(top, textvariable=self.status_var, style="Muted.TLabel").grid(row=1, column=0, sticky="w", pady=(4, 0))
         self.progress = ttk.Progressbar(top, maximum=100)
-        self.progress.grid(row=1, column=0, sticky="ew", pady=(6, 10))
+        self.progress.grid(row=2, column=0, sticky="ew", pady=(6, 10))
 
         self.table = ttk.Treeview(
             right,
             columns=("ping", "ip", "download", "upload"),
             show="headings",
-            height=14,
+            height=7,
             selectmode="extended",
         )
         for column, width in (
@@ -421,14 +472,17 @@ class ProxyTesterGui(
         self.table_menu.add_command(label="Copy Proxy Configuration", command=self.copy_selected_config)
         self.table_menu.add_command(label="Show Configuration QR Code", command=self.show_selected_config_qr)
 
-        ttk.Label(right, text="Activity Log").grid(row=2, column=0, sticky="w", pady=(12, 4))
-        self.log = tk.Text(right, height=12, wrap="word")
+        ttk.Label(right, text="Activity log", style="Section.TLabel").grid(row=2, column=0, sticky="w", pady=(12, 4))
+        self.log = tk.Text(right, height=6, wrap="word")
         self.log.grid(row=3, column=0, sticky="nsew")
         self._build_proxy_library_tab(self.proxy_library_tab)
         from .mihomo import Mihomo
         self.mihomo = Mihomo(self)
-        self._build_runner_tab(self.runner_tab)
+        self._build_runner_tab(self._scroll_panel(self.runner_tab))
         self._build_about_tab(self.about_tab)
+        for log in (self.log, self.runner_log, self.mihomo.console):
+            log.configure(background="#101d36", foreground="#dceaff", insertbackground="#ffffff",
+                          spacing1=2, spacing3=2, highlightthickness=0)
 
 def main():
     app = ProxyTesterGui()

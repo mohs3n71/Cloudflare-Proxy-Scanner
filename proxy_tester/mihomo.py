@@ -125,7 +125,7 @@ class Mihomo:
         self.active = tk.StringVar()
         for row, label in enumerate(["Subscription URL", "Refresh (hours)", "Connection", "Local mixed port"]):
             ttk.Label(tab, text=label).grid(row=row, column=0, sticky="w", pady=10, padx=6)
-        ttk.Entry(tab, textvariable=self.url, show="*").grid(row=0, column=1, sticky="ew")
+        ttk.Entry(tab, textvariable=self.url).grid(row=0, column=1, sticky="ew")
         self.fetch = ttk.Button(tab, text="Update now", command=self.update)
         self.fetch.grid(row=0, column=2)
         interval = ttk.Combobox(tab, textvariable=self.interval, state="readonly", values=INTERVALS)
@@ -136,7 +136,7 @@ class Mihomo:
         ttk.Checkbutton(tab, text="Lowest ping", variable=self.auto,
                         command=self.toggle).grid(row=2, column=2)
         ttk.Entry(tab, textvariable=self.port, width=10).grid(row=3, column=1, sticky="w")
-        ttk.Button(tab, text="Connect standalone", command=self.connect).grid(row=4,column=1,sticky="w")
+        ttk.Button(tab, style="Accent.TButton", text="Connect standalone", command=self.connect).grid(row=4,column=1,sticky="w")
         ttk.Button(tab, text="Stop standalone", command=lambda: self.stop("Standalone")).grid(row=4,column=2)
         ttk.Label(tab, textvariable=self.status).grid(row=5,columnspan=3,pady=15)
         ttk.Label(tab, textvariable=self.active).grid(row=6,columnspan=3)
@@ -156,7 +156,7 @@ class Mihomo:
         self.progress = tk.StringVar()
         bar = ttk.Frame(tab)
         bar.grid(row=7, columnspan=3, sticky="ew", pady=6)
-        self.test_button = ttk.Button(bar, text="Ping all", command=self.ping_all, state="disabled")
+        self.test_button = ttk.Button(bar, style="Accent.TButton", text="Ping all", command=self.ping_all, state="disabled")
         self.test_button.pack(side="left")
         ttk.Button(bar, text="Use standalone", command=self.pick).pack(side="left", padx=(8, 0))
         self.use_exit = ttk.Button(bar, text="Use as Xray exit", command=self.select_exit)
