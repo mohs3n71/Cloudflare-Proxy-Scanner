@@ -67,8 +67,8 @@ class XrayTests(unittest.TestCase):
 
         self.assertEqual(config["inbounds"][0]["port"], 18080)
         self.assertEqual(outbound["protocol"], "vless")
-        self.assertEqual(outbound["settings"]["vnext"][0]["address"], "104.16.1.1")
-        self.assertEqual(outbound["settings"]["vnext"][0]["port"], 443)
+        self.assertEqual(outbound["settings"]["address"], "104.16.1.1")
+        self.assertEqual(outbound["settings"]["port"], 443)
         self.assertEqual(outbound["streamSettings"]["tlsSettings"]["serverName"], "example.com")
         self.assertEqual(outbound["streamSettings"]["tlsSettings"]["alpn"], ["http/1.1"])
         self.assertEqual(outbound["streamSettings"]["wsSettings"]["path"], "/ws")
@@ -161,7 +161,7 @@ class XrayTests(unittest.TestCase):
         self.assertEqual(config["inbounds"][0]["port"], 1080)
         self.assertEqual(config["outbounds"][0]["tag"], "proxy")
         self.assertEqual(config["outbounds"][0]["protocol"], "vless")
-        self.assertEqual(config["outbounds"][0]["settings"]["vnext"][0]["address"], "104.16.1.1")
+        self.assertEqual(config["outbounds"][0]["settings"]["address"], "104.16.1.1")
         self.assertEqual(config["outbounds"][1]["protocol"], "freedom")
         self.assertEqual(config["outbounds"][1]["settings"]["fragment"], fragment)
         self.assertEqual(config["outbounds"][0]["streamSettings"]["sockopt"]["dialerProxy"], "fragment")
@@ -217,7 +217,7 @@ class XrayTests(unittest.TestCase):
         outbound = xray.make_xray_config("104.16.1.1", 18080, profile)["outbounds"][0]
 
         self.assertEqual(outbound["protocol"], "vmess")
-        self.assertEqual(outbound["settings"]["vnext"][0]["users"][0]["security"], "auto")
+        self.assertEqual(outbound["settings"]["security"], "auto")
 
     def test_make_xray_config_supports_trojan(self):
         profile = ProxyProfile(
@@ -244,7 +244,7 @@ class XrayTests(unittest.TestCase):
         outbound = xray.make_xray_config("104.16.1.1", 18080, profile)["outbounds"][0]
 
         self.assertEqual(outbound["protocol"], "trojan")
-        self.assertEqual(outbound["settings"]["servers"][0]["password"], "secret")
+        self.assertEqual(outbound["settings"]["password"], "secret")
 
     def test_make_xray_config_supports_shadowsocks_without_transport_settings(self):
         profile = ProxyProfile(
@@ -262,7 +262,7 @@ class XrayTests(unittest.TestCase):
         outbound = xray.make_xray_config("1.1.1.1", 18080, profile)["outbounds"][0]
 
         self.assertEqual(outbound["protocol"], "shadowsocks")
-        self.assertEqual(outbound["settings"]["servers"][0]["method"], "aes-256-gcm")
+        self.assertEqual(outbound["settings"]["method"], "aes-256-gcm")
         self.assertNotIn("streamSettings", outbound)
 
     def test_make_xray_config_can_fragment_shadowsocks_transport(self):
@@ -303,7 +303,7 @@ class XrayTests(unittest.TestCase):
         config = xray.make_xray_config("1.1.1.1", 18080, profile)
         outbound = config["outbounds"][0]
 
-        self.assertEqual(outbound["settings"]["vnext"][0]["users"][0]["flow"], "xtls-rprx-vision")
+        self.assertEqual(outbound["settings"]["flow"], "xtls-rprx-vision")
         self.assertEqual(outbound["streamSettings"]["network"], "tcp")
         self.assertEqual(outbound["streamSettings"]["tcpSettings"]["header"]["type"], "none")
         self.assertEqual(outbound["streamSettings"]["realitySettings"]["publicKey"], "public-key")

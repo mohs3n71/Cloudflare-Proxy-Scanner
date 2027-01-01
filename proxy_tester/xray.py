@@ -200,72 +200,20 @@ def make_xray_runner_config(
 
 
 def make_outbound(ip, profile):
+    settings = {"address": ip, "port": profile.port}
     if profile.protocol == "vless":
-        return {
-            "protocol": "vless",
-            "settings": {
-                "vnext": [
-                    {
-                        "address": ip,
-                        "port": profile.port,
-                        "users": [
-                            {
-                                "id": profile.uuid,
-                                "encryption": profile.encryption,
-                                **({"flow": profile.flow} if profile.flow else {}),
-                            }
-                        ],
-                    }
-                ]
-            },
-        }
-    if profile.protocol == "vmess":
-        return {
-            "protocol": "vmess",
-            "settings": {
-                "vnext": [
-                    {
-                        "address": ip,
-                        "port": profile.port,
-                        "users": [
-                            {
-                                "id": profile.uuid,
-                                "alterId": profile.alter_id,
-                                "security": profile.vmess_security,
-                            }
-                        ],
-                    }
-                ]
-            },
-        }
-    if profile.protocol == "trojan":
-        return {
-            "protocol": "trojan",
-            "settings": {
-                "servers": [
-                    {
-                        "address": ip,
-                        "port": profile.port,
-                        "password": profile.password,
-                    }
-                ]
-            },
-        }
-    if profile.protocol == "shadowsocks":
-        return {
-            "protocol": "shadowsocks",
-            "settings": {
-                "servers": [
-                    {
-                        "address": ip,
-                        "port": profile.port,
-                        "method": profile.shadowsocks_method,
-                        "password": profile.password,
-                    }
-                ]
-            },
-        }
-    raise ValueError(f"Unsupported protocol: {profile.protocol}")
+        settings.update(id=profile.uuid, encryption=profile.encryption)
+        if profile.flow:
+            settings["flow"] = profile.flow
+    elif profile.protocol == "vmess":
+        settings.update(id=profile.uuid, security=profile.vmess_security)
+    elif profile.protocol == "trojan":
+        settings["password"] = profile.password
+    elif profile.protocol == "shadowsocks":
+        settings.update(method=profile.shadowsocks_method, password=profile.password)
+    else:
+        raise ValueError(f"Unsupported protocol: {profile.protocol}")
+    return {"protocol": profile.protocol, "settings": settings}
 
 
 def make_fragment_outbound(fragment):
@@ -317,7 +265,7 @@ def make_stream_settings(profile, dialer_proxy="", restricted_network_mode=False
     elif profile.network == "ws":
         settings["wsSettings"] = {
             "path": profile.ws_path,
-            "headers": {"Host": profile.ws_host},
+            "host": profile.ws_host,
         }
     elif profile.network == "grpc":
         settings["grpcSettings"] = {
