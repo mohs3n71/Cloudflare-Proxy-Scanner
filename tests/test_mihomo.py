@@ -71,3 +71,22 @@ class MihomoTests(unittest.TestCase):
         self.assertEqual(list(nodes), ["New York", "New York (2)"])
         self.assertEqual(nodes["New York (2)"]["port"], 8443)
         self.assertEqual(nodes["New York"]["password"], "test:pass")
+
+class TunChainTests(unittest.TestCase):
+    def test_tun_chain_routes_data_and_dns(self):
+        import ipaddress
+        from unittest.mock import MagicMock
+        from proxy_tester.mihomo import Mihomo
+
+        runner = Mihomo.__new__(Mihomo)
+        runner.nodes = {"One": {"name": "One", "type": "ss"}}
+        runner.launch_core = MagicMock()
+        for selection, target in [("One", "One"), (None, "ScannerFastest")]:
+            runner.start("Chain", selection, 7890, 1080, "127.0.0.1",
+                         ipaddress.ip_address("192.0.2.1"))
+            config = runner.launch_core.call_args.args[-1]
+            self.assertEqual(config["rules"], ["MATCH," + target])
+            self.assertEqual(config["dns"]["nameserver"], ["1.1.1.1#" + target])
+            self.assertEqual(config["proxies"][0]["dialer-proxy"], "ScannerEntry")
+            self.assertEqual(config["proxies"][-1]["port"], 1080)
+            self.assertEqual(config["tun"]["route-exclude-address"], ["192.0.2.1/32"])

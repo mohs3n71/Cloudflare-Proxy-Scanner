@@ -111,6 +111,7 @@ class Mihomo:
         self.app = app
         self.nodes = {}
         self.running = {}
+        self.tun_active = False
         self.timer = None
         tab = ttk.Frame(app.notebook, padding=18)
         app.notebook.insert(app.about_tab, tab, text="Mihomo")
@@ -364,6 +365,8 @@ class Mihomo:
             self.exit.set("Lowest ping")
         self.status.set(f"{len(result)} connections loaded")
         for role, (_, _, selection, port, upstream, listen) in list(self.running.items()):
+            if role == "Chain" and self.tun_active:
+                continue
             if selection and selection not in result:
                 self.status.set("Active connection removed from subscription. Reconnect to change it.")
                 continue
@@ -378,7 +381,45 @@ class Mihomo:
         except Exception as error:
             messagebox.showerror("Mihomo", str(error))
 
-    def chain(self, config):
+    def start_tun(self, config, ip):
+        import ctypes
+        import ipaddress
+        import sys
+
+        if sys.platform != "win32" or not ctypes.windll.shell32.IsUserAnAdmin():
+            raise ValueError("Run the app as administrator on Windows for TUN mode.")
+        endpoint = ipaddress.ip_address(ip)
+        if self.chain_enabled.get():
+            self.chain(config, endpoint)
+            return
+        port = config["inbounds"][0]["port"]
+        tunnel = {
+            "mode": "rule",
+            "rules": ["MATCH,Xray"],
+            "proxies": [{"name": "Xray", "type": "socks5", "server": "127.0.0.1",
+                         "port": port, "udp": True}],
+        }
+        self.enable_tun(tunnel, endpoint, "Xray")
+        self.launch_core("Chain", "TUN", port, None, None, tunnel)
+
+    @staticmethod
+    def enable_tun(config, endpoint, target):
+        config.update({
+            "ipv6": True,
+            "tun": {
+                "enable": True,
+                "stack": "mixed",
+                "auto-route": True,
+                "auto-detect-interface": True,
+                "strict-route": True,
+                "route-exclude-address": [f"{endpoint}/{endpoint.max_prefixlen}"],
+                "dns-hijack": ["any:53", "tcp://any:53"],
+            },
+            "dns": {"enable": True, "ipv6": True, "enhanced-mode": "fake-ip",
+                    "nameserver": [f"1.1.1.1#{target}"]},
+        })
+
+    def chain(self, config, endpoint=None):
         if not self.chain_enabled.get():
             return
         inbound = config["inbounds"][0]
@@ -389,18 +430,25 @@ class Mihomo:
         listen = inbound['listen']
         inbound.update(port=internal, listen="127.0.0.1")
         self.start("Chain", self.exit.get().removeprefix("Exit · ") if self.exit.get() != "Lowest ping" else None,
-                   port, internal, listen)
+                   port, internal, listen, endpoint)
 
-    def start(self, role, selection, port, upstream=None, listen=None):
+    def start(self, role, selection, port, upstream=None, listen=None, endpoint=None):
         if not self.nodes or not 1 <= port <= 65535:
             raise ValueError("Load a subscription and choose a valid port.")
         config = configuration(self.nodes, selection, port, upstream)
+        if endpoint is not None:
+            self.enable_tun(config, endpoint, selection or "ScannerFastest")
         if listen == "0.0.0.0":
             config["allow-lan"] = True
+        self.launch_core(role, selection, port, upstream, listen, config)
+
+    def launch_core(self, role, selection, port, upstream, listen, config):
         directory = tempfile.TemporaryDirectory()
         try:
             proc = launch(directory.name, config, role, self.events, before_start=lambda: self.stop(role))
             self.log(f"{role} started on port {port} · {selection or 'Lowest ping'}")
+            if role == "Chain":
+                self.tun_active = "tun" in config
             self.running[role] = proc, directory, selection, port, upstream, listen
         except Exception:
             directory.cleanup()
@@ -410,6 +458,8 @@ class Mihomo:
         if role == "Chain" and self.testing and role in self.running:
             self.cancel.set()
         if role in self.running:
+            if role == "Chain":
+                self.tun_active = False
             proc, directory, *_ = self.running.pop(role)
             self.log(f"{role} stopped")
             proc.kill()

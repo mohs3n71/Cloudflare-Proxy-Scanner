@@ -1081,3 +1081,9 @@ Startup fetches the list once even when scheduled updates are Off. Connect manua
   connects to the exit server through a private Xray SOCKS listener.
   Lowest ping in this mode measures through Xray. Stop Xray to stop the chain.
   Use distinct ports when running both modes together.
+
+## Windows system-wide TUN
+
+Run as administrator with Mihomo installed. In Xray Runner enable the Mihomo exit chain and choose an exit for two hops, or disable chaining for Xray alone, select Traffic routing > TUN (all traffic), then start. Check the Mihomo log for adapter errors. Stop the runner to release the adapter.
+
+TCP and UDP use the local Xray SOCKS listener first, then the optional Mihomo exit. Restart TUN to apply subscription changes. UDP requires server support. The server IP bypasses TUN to prevent loops. More-specific routes may also bypass it. Windows proxy settings stay unchanged.

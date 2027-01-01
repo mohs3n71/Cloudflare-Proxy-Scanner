@@ -1,3 +1,5 @@
+import ctypes
+import sys
 import json
 import os
 import subprocess
@@ -15,6 +17,7 @@ from .settings import (
     SYSTEM_PROXY_DO_NOT_TOUCH,
     SYSTEM_PROXY_OPTIONS,
     SYSTEM_PROXY_SET,
+    SYSTEM_PROXY_TUN,
     save_runner_settings,
 )
 from .storage import get_best_fragment, safe_filename_part, save_best_fragment, save_fragment_scan_results
@@ -158,6 +161,37 @@ class RunnerMixin:
             return ""
         return value
 
+    def _request_tun_admin(self, event=None):
+        if self.runner_system_proxy_mode_var.get() != SYSTEM_PROXY_TUN or os.name != "nt":
+            return False
+        shell = ctypes.windll.shell32
+        if shell.IsUserAnAdmin():
+            return False
+
+        try:
+            self._save_runner_settings()
+            self.mihomo.save()
+            args = [] if getattr(sys, "frozen", False) else ["-m", "proxy_tester.gui_entry"]
+            execute = shell.ShellExecuteW
+            execute.restype = ctypes.c_void_p
+            previous = os.environ.get("PYINSTALLER_RESET_ENVIRONMENT")
+            os.environ["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+            try:
+                result = execute(None, "runas", sys.executable, subprocess.list2cmdline(args),
+                                 os.getcwd(), 1)
+            finally:
+                if previous is None:
+                    os.environ.pop("PYINSTALLER_RESET_ENVIRONMENT", None)
+                else:
+                    os.environ["PYINSTALLER_RESET_ENVIRONMENT"] = previous
+            if not result or result <= 32:
+                raise OSError("Administrator access was cancelled or unavailable. Select TUN again to retry.")
+        except OSError as exc:
+            messagebox.showerror("TUN restart", str(exc))
+            return True
+        self.on_close()
+        return True
+
     def _build_runner_tab(self, parent):
         parent.columnconfigure(0, weight=1)
         parent.rowconfigure(2, weight=1)
@@ -215,7 +249,7 @@ class RunnerMixin:
             variable=self.runner_share_var,
         )
         self.runner_share_check.grid(row=1, column=0, columnspan=4, sticky="w", pady=(10, 0))
-        ttk.Label(runner_box, text="System proxy action").grid(row=2, column=0, sticky="w", pady=(10, 0))
+        ttk.Label(runner_box, text="Traffic routing").grid(row=2, column=0, sticky="w", pady=(10, 0))
         self.runner_system_proxy_combo = ttk.Combobox(
             runner_box,
             textvariable=self.runner_system_proxy_mode_var,
@@ -223,6 +257,10 @@ class RunnerMixin:
             state="readonly",
             width=28,
         )
+        if (os.name == "nt" and settings.system_proxy_mode == SYSTEM_PROXY_TUN
+                and ctypes.windll.shell32.IsUserAnAdmin()):
+            self.after_idle(lambda: self.notebook.select(self.runner_tab))
+        self.runner_system_proxy_combo.bind("<<ComboboxSelected>>", self._request_tun_admin)
         self.runner_system_proxy_combo.grid(row=2, column=1, sticky="w", pady=(10, 0))
         ttk.Label(runner_box, text="Configuration").grid(row=2, column=2, sticky="w", pady=(10, 0))
         ttk.Label(runner_box, textvariable=self.runner_profile_var).grid(
@@ -656,6 +694,8 @@ class RunnerMixin:
         messagebox.showinfo("Xray Configuration Exported", f"Saved configuration to:\n{path}")
 
     def start_xray_runner(self, ip=None):
+        if vars(self).get("mihomo") and self._request_tun_admin():
+            return
         runner_config = self._current_xray_runner_config(ip)
         if runner_config is None:
             return
@@ -672,7 +712,10 @@ class RunnerMixin:
         config_path = os.path.join(temp_dir.name, "config.json")
         try:
             if vars(self).get("mihomo"):
-                self.mihomo.chain(config)
+                if self.runner_system_proxy_mode_var.get() == SYSTEM_PROXY_TUN:
+                    self.mihomo.start_tun(config, ip)
+                else:
+                    self.mihomo.chain(config)
             with open(config_path, "w", encoding="utf-8") as f:
                 json.dump(config, f, indent=2)
             flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
@@ -714,6 +757,9 @@ class RunnerMixin:
     def _apply_runner_system_proxy_mode(self, port):
         mode = self.runner_system_proxy_mode_var.get()
         self.runner_system_proxy_applied = False
+        if mode == SYSTEM_PROXY_TUN:
+            self._append_runner_log("Mihomo TUN requested. Check the Mihomo log for adapter errors.")
+            return
         if mode == SYSTEM_PROXY_DO_NOT_TOUCH:
             self._append_runner_log("System proxy unchanged.")
             return
