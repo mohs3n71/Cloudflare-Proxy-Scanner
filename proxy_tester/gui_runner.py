@@ -233,6 +233,9 @@ class RunnerMixin:
             pady=(10, 0),
         )
 
+        ttk.Label(runner_box, text="Mihomo exit").grid(row=1, column=2, sticky="w")
+        self.mihomo.combo = ttk.Combobox(runner_box, textvariable=self.mihomo.exit, values=["Off"], state="readonly")
+        self.mihomo.combo.grid(row=1, column=3, sticky="ew")
         fragment_box = ttk.LabelFrame(runner_box, text="Fragmentation", padding=10)
         fragment_box.grid(row=3, column=0, columnspan=4, sticky="ew", pady=(12, 0))
         for index in range(6):
@@ -619,6 +622,9 @@ class RunnerMixin:
         }
 
     def export_xray_config(self):
+        if vars(self).get("mihomo") and self.mihomo.exit.get() != "Off":
+            messagebox.showinfo("Export", "Set Mihomo exit to Off to export a standalone Xray configuration.")
+            return
         runner_config = self._current_xray_runner_config()
         if runner_config is None:
             return
@@ -659,6 +665,8 @@ class RunnerMixin:
         temp_dir = tempfile.TemporaryDirectory(prefix="xray-runner-")
         config_path = os.path.join(temp_dir.name, "config.json")
         try:
+            if vars(self).get("mihomo"):
+                self.mihomo.chain(config)
             with open(config_path, "w", encoding="utf-8") as f:
                 json.dump(config, f, indent=2)
             flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
@@ -672,6 +680,8 @@ class RunnerMixin:
             )
             self.runner_temp_dir = temp_dir
         except Exception as exc:
+            if vars(self).get("mihomo"):
+                self.mihomo.stop("Chain")
             temp_dir.cleanup()
             self.runner_process = None
             self.runner_temp_dir = None
@@ -949,6 +959,8 @@ class RunnerMixin:
         self.runner_log.see("end")
 
     def _cleanup_runner_temp_dir(self):
+        if vars(self).get("mihomo"):
+            self.mihomo.stop("Chain")
         if self.runner_temp_dir is not None:
             self.runner_temp_dir.cleanup()
             self.runner_temp_dir = None
@@ -1291,5 +1303,10 @@ class RunnerMixin:
         self.stop_current()
         self.stop_proxy_library_tests()
         self.stop_xray_runner()
+        try:
+            self.mihomo.save()
+        except OSError as exc:
+            messagebox.showerror("Could not save Mihomo settings", str(exc))
+        self.mihomo.stop('Standalone')
         self.destroy()
 

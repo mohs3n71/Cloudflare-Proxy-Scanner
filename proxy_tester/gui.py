@@ -425,6 +425,8 @@ class ProxyTesterGui(
         self.log = tk.Text(right, height=12, wrap="word")
         self.log.grid(row=3, column=0, sticky="nsew")
         self._build_proxy_library_tab(self.proxy_library_tab)
+        from .mihomo import Mihomo
+        self.mihomo = Mihomo(self)
         self._build_runner_tab(self.runner_tab)
         self._build_about_tab(self.about_tab)
 

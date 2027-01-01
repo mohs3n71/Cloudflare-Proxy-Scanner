@@ -6,14 +6,16 @@ import subprocess
 import sys
 
 try:
+    from .mihomo_release import download_mihomo
     from .xray_release import detect_arch, detect_os, download_xray, normalize_arch, normalize_os
 except ImportError:
+    from mihomo_release import download_mihomo
     from xray_release import detect_arch, detect_os, download_xray, normalize_arch, normalize_os
 
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APP_NAME = "cloudflare-proxy-scanner"
-BUILD_DEPENDENCIES = ("PyInstaller", "qrcode")
+BUILD_DEPENDENCIES = ("PyInstaller", "qrcode", "yaml")
 
 
 def release_name(target_os, target_arch):
@@ -61,6 +63,8 @@ def pyinstaller_command(target_os, target_arch, runtime_dir, dist_dir, work_dir,
         spec_dir,
         "--add-data",
         f"{runtime_dir}{os.pathsep}bin/xray",
+        "--add-binary",
+        f"{os.path.join(os.path.dirname(runtime_dir), 'mihomo')}{os.pathsep}bin/mihomo",
         os.path.join(PROJECT_ROOT, "proxy_tester", "gui_entry.py"),
     ]
 
@@ -104,6 +108,7 @@ def build_release(target_os, target_arch, xray_version):
         version=xray_version,
     )
     print(f"Bundling {binary_path} from Xray {resolved_version}.")
+    download_mihomo(target_os, target_arch, os.path.join(os.path.dirname(runtime_dir), 'mihomo'))
     command = pyinstaller_command(target_os, target_arch, runtime_dir, dist_dir, work_dir, spec_dir)
     subprocess.run(command, cwd=PROJECT_ROOT, check=True)
     artifact = collect_release_artifact(target_os, name, dist_dir, release_dir)

@@ -327,7 +327,8 @@ class BuildReleaseTests(unittest.TestCase):
         self.assertEqual(macos, "app.zip")
         make_archive.assert_called_once()
 
-    def test_build_release_orchestrates_download_pyinstaller_and_collection(self):
+    @patch.object(build_release, "download_mihomo")
+    def test_build_release_orchestrates_download_pyinstaller_and_collection(self, mihomo):
         with tempfile.TemporaryDirectory() as root:
             with patch.object(build_release, "PROJECT_ROOT", root):
                 with patch.object(build_release, "validate_native_target") as validate_target:
@@ -345,6 +346,7 @@ class BuildReleaseTests(unittest.TestCase):
                                 ) as collect:
                                     artifact = build_release.build_release("windows", "x64", "latest")
 
+        mihomo.assert_called_once()
         self.assertEqual(artifact, "release/app.exe")
         validate_target.assert_called_once_with("windows", "x64")
         validate_dependencies.assert_called_once_with()

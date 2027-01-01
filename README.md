@@ -1051,3 +1051,32 @@ python -m pip install -r requirements.txt pyinstaller
 ```text
 configs/your-config.config
 ```
+
+## Mihomo and Xray exit chains
+
+For source runs, install dependencies and update both cores from the project root.
+
+```sh
+python -m pip install -r requirements.txt
+python tools/xray_release.py
+python tools/mihomo_release.py
+```
+
+Release builds download both cores automatically. Mihomo comes from
+[MetaCubeX/mihomo](https://github.com/MetaCubeX/mihomo) under GPL-3.0.
+
+In **Mihomo**, paste a trusted Clash YAML subscription with a top-level
+`proxies` list and click **Update now**. Choose a server or enable **Lowest ping**
+for a URL latency test every five minutes. Set refresh to Off or 1, 3, 6, 12,
+or 23 hours. Refresh restarts affected listeners and can interrupt sessions.
+Closing the app saves the subscription URL in plain text along with the refresh
+interval, server, Lowest ping setting and Xray exit in
+`~/.cloudflare-proxy-scanner/mihomo.json`. Clear the URL before closing to forget it.
+Startup fetches the list once even when scheduled updates are Off. Connect manually.
+
+- **Standalone** starts an HTTP/SOCKS proxy on 127.0.0.1:7890 by default.
+- **Xray Runner** lets you choose a separate Mihomo exit before starting.
+  Point applications at the Xray tab's SOCKS port. Mihomo listens there and
+  connects to the exit server through a private Xray SOCKS listener.
+  Lowest ping in this mode measures through Xray. Stop Xray to stop the chain.
+  Use distinct ports when running both modes together.
