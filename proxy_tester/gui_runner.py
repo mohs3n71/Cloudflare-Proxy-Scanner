@@ -233,8 +233,11 @@ class RunnerMixin:
             pady=(10, 0),
         )
 
-        ttk.Label(runner_box, text="Mihomo exit").grid(row=1, column=2, sticky="w")
-        self.mihomo.combo = ttk.Combobox(runner_box, textvariable=self.mihomo.exit, values=["Off"], state="readonly")
+        self.exit_chain_check = ttk.Checkbutton(
+            runner_box, text="Use Mihomo exit chain", variable=self.mihomo.chain_enabled
+        )
+        self.exit_chain_check.grid(row=1, column=2, sticky="w")
+        self.mihomo.combo = ttk.Combobox(runner_box, textvariable=self.mihomo.exit, values=["Lowest ping"], state="readonly")
         self.mihomo.combo.grid(row=1, column=3, sticky="ew")
         fragment_box = ttk.LabelFrame(runner_box, text="Fragmentation", padding=10)
         fragment_box.grid(row=3, column=0, columnspan=4, sticky="ew", pady=(12, 0))
@@ -494,6 +497,7 @@ class RunnerMixin:
             "runner_ip_entry",
             "runner_port_entry",
             "runner_share_check",
+            "exit_chain_check",
             "runner_system_proxy_combo",
             "fragment_enabled_check",
             "restricted_network_mode_check",
@@ -502,6 +506,8 @@ class RunnerMixin:
             if widget is None:
                 continue
             widget.configure(state=state)
+        if vars(self).get("mihomo"):
+            self.mihomo.combo.configure(state="disabled" if running else "readonly")
         if running:
             for name in ("fragment_packets_entry", "fragment_interval_entry", "fragment_length_entry"):
                 widget = self.__dict__.get(name)
@@ -622,8 +628,8 @@ class RunnerMixin:
         }
 
     def export_xray_config(self):
-        if vars(self).get("mihomo") and self.mihomo.exit.get() != "Off":
-            messagebox.showinfo("Export", "Set Mihomo exit to Off to export a standalone Xray configuration.")
+        if vars(self).get("mihomo") and self.mihomo.chain_enabled.get():
+            messagebox.showinfo("Export", "Uncheck Use Mihomo exit chain to export a standalone Xray configuration.")
             return
         runner_config = self._current_xray_runner_config()
         if runner_config is None:

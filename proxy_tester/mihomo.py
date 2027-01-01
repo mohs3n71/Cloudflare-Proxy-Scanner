@@ -121,7 +121,8 @@ class Mihomo:
         self.port = tk.StringVar(value="7890")
         self.status = tk.StringVar()
         self.auto = tk.BooleanVar()
-        self.exit = tk.StringVar(value="Off")
+        self.chain_enabled = tk.BooleanVar(value=False)
+        self.exit = tk.StringVar(value="Lowest ping")
         self.active = tk.StringVar()
         for row, label in enumerate(["Subscription URL", "Refresh (hours)", "Connection", "Local mixed port"]):
             ttk.Label(tab, text=label).grid(row=row, column=0, sticky="w", pady=10, padx=6)
@@ -151,7 +152,9 @@ class Mihomo:
         self.choice.set(saved.get("connection", ""))
         self.auto.set(saved.get("auto") == "on")
         self.toggle()
-        self.exit.set(saved.get("exit", "Off"))
+        previous = saved.get("exit", "Off")
+        self.chain_enabled.set(saved.get("chain_enabled", "off" if previous == "Off" else "on") == "on")
+        self.exit.set("Lowest ping" if previous == "Off" else previous)
         if self.url.get():
             self.update()
 
@@ -162,6 +165,7 @@ class Mihomo:
             "connection": self.choice.get(),
             "auto": "on" if self.auto.get() else "off",
             "exit": self.exit.get(),
+            "chain_enabled": "on" if self.chain_enabled.get() else "off",
         })
 
     def toggle(self):
@@ -200,10 +204,11 @@ class Mihomo:
         self.choice.configure(values=list(result))
         if self.choice.get() not in result:
             self.choice.current(0)
-        exits = ["Off", "Lowest ping"] + ["Exit · " + name for name in result]
+        exits = ["Lowest ping"] + ["Exit · " + name for name in result]
         self.combo.configure(values=exits)
         if self.exit.get() not in exits:
-            self.exit.set("Off")
+            self.chain_enabled.set(False)
+            self.exit.set("Lowest ping")
         self.status.set(f"{len(result)} connections loaded")
         for role, (_, _, selection, port, upstream, listen) in list(self.running.items()):
             if selection and selection not in result:
@@ -221,7 +226,7 @@ class Mihomo:
             messagebox.showerror("Mihomo", str(error))
 
     def chain(self, config):
-        if self.exit.get() == "Off":
+        if not self.chain_enabled.get():
             return
         inbound = config["inbounds"][0]
         port = inbound["port"]

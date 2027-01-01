@@ -43,6 +43,8 @@ class MihomoTests(unittest.TestCase):
                 runner.interval = MagicMock()
                 runner.auto = MagicMock()
                 runner.choice = MagicMock()
+                runner.chain_enabled = MagicMock()
+                runner.chain_enabled.get.return_value = False
                 runner.exit = MagicMock()
                 runner.update = MagicMock()
                 runner.url.get.return_value = "https://example.org/sub"
@@ -57,6 +59,7 @@ class MihomoTests(unittest.TestCase):
                 runner.choice.set.assert_called_once_with("B")
                 runner.auto.set.assert_called_once_with(True)
                 runner.exit.set.assert_called_once_with("Lowest ping")
+                runner.chain_enabled.set.assert_called_once_with(False)
                 runner.update.assert_called_once()
 
     def test_shadowsocks_list_preserves_duplicate_labels(self):
